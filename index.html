@@ -61,6 +61,12 @@
   .badge-green { background: #E7F3E7; color: #2E6F40; }
   .badge-gray { background: #EFEFEF; color: #666; }
   .badge-gold { background: #FEF3C7; color: #92400E; }
+  .badge-final {
+    background: #FFE4E6; color: #BE123C;
+    border: 1px solid #FDA4AF;
+    padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: bold;
+    white-space: nowrap; display: inline-block; vertical-align: middle; margin-left: 4px;
+  }
   .card {
     background: var(--card); border-radius: 12px; padding: 12px;
     border: 1px solid var(--border); margin-bottom: 8px;
@@ -79,6 +85,15 @@
     border-left: 4px solid var(--warn);
     background: #FFF8F7;
   }
+  .program-card.final-episode-card {
+    border-left: 4px solid #E11D48;
+    border-color: #FECDD3;
+    border-left-color: #E11D48;
+    background: linear-gradient(135deg, #FFF5F7 0%, #FFEFF3 100%);
+  }
+  .program-card.final-episode-card .prog-title {
+    color: #9F1239;
+  }
   .program-card.review-wait-card {
     border-left: 4px solid var(--accent);
     background: #F9FCFA;
@@ -93,6 +108,9 @@
     width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--primary);
     background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
     cursor: pointer; font-size: 16px; color: #fff;
+  }
+  .program-card.final-episode-card .check-btn {
+    border-color: #E11D48;
   }
   .check-btn.checked { background: var(--accent); border-color: var(--accent); }
   .rest-icon-box {
@@ -911,6 +929,7 @@
   var currentProgramsCache = null;
   var renderedProgramsList = [];
   var castMasterCache = null;
+  var programTotalEpsMap = {};
   var encyclopediaCache = null;
   var castEpisodesCache = [];
   var airChangeEpisodesCache = [];
@@ -924,6 +943,41 @@
   var searchTimer = null;
   var searchSeq = 0;
   var profileCache = { program: {}, person: {}, group: {} };
+
+  function rebuildProgramTotalEpsMap() {
+    var map = {};
+    if (castMasterCache && Array.isArray(castMasterCache.programs)) {
+      castMasterCache.programs.forEach(function(p) {
+        var tot = Number(p.episodes || p.totalEpisodes || 0);
+        if (p.name && tot > 0) map[String(p.name).trim()] = tot;
+      });
+    }
+    if (currentProgramsCache) {
+      (currentProgramsCache.drama || []).concat(currentProgramsCache.other || []).forEach(function(p) {
+        var tot = Number(p.episodes || p.totalEpisodes || 0);
+        if (p.name && tot > 0) map[String(p.name).trim()] = tot;
+      });
+    }
+    programTotalEpsMap = map;
+  }
+
+  function detectFinalEpisodeItem(item) {
+    if (!item) return false;
+    if (item.isFinalEpisode === true) return true;
+    var rawTitle = String(item.title || "");
+    var m = rawTitle.match(/第\s*(\d+)\s*話/);
+    var epNum = item.episode !== undefined ? Number(item.episode) : (m ? Number(m[1]) : 0);
+    if (!epNum || epNum <= 0) return false;
+
+    var totalEps = Number(item.totalEpisodes || item.episodes || 0);
+    if (!totalEps) {
+      var baseName = String(item.programName || rawTitle.replace(/[\s ]*[（(]?第\s*\d+\s*話[）)]?.*$/, "")).trim();
+      if (baseName && programTotalEpsMap[baseName]) {
+        totalEps = programTotalEpsMap[baseName];
+      }
+    }
+    return totalEps > 0 && epNum === totalEps;
+  }
 
   function clearProfileCache() {
     profileCache.program = {};
@@ -1106,7 +1160,7 @@
     setTimeout(function() {
       initEditorMasterData(false);
       loadEncyclopediaOverview(false);
-    }, 2500);
+    }, 1200);
   };
 
   function populateComboSelect(baseId, items, emptyLabel, defaultVal, includeEmpty) {
@@ -1800,8 +1854,12 @@
           '</div>'
         );
       }
+      var isFinalEp = detectFinalEpisodeItem(item);
       var isTver = item.isTver || String(item.service || "").toLowerCase().indexOf("tver") !== -1;
-      var cardCls = isTver ? (item.isUrgent ? "program-card tver-urgent" : "program-card tver-priority") : "program-card";
+      var cardCls = isFinalEp
+        ? "program-card final-episode-card"
+        : (isTver ? (item.isUrgent ? "program-card tver-urgent" : "program-card tver-priority") : "program-card");
+      var finalBadge = isFinalEp ? '<span class="badge-final">🎬 最終話</span>' : "";
       var deadlineBadge = isTver
         ? '<span class="tver-tag ' + (item.isUrgent ? "urgent" : "") + '">' + esc(item.deadlineLabel || "⏳ TVer 期限あり") + '</span>'
         : "";
@@ -1817,7 +1875,7 @@
         '<div class="' + cardCls + '">' +
           '<button class="check-btn" onclick="onCheckProgram(\'' + type + '\', \'' + escAttr(item.key) + '\', this)">✓</button>' +
           '<div class="prog-info">' +
-            '<div class="prog-title">' + favStar + esc(item.title) + '</div>' +
+            '<div class="prog-title">' + favStar + esc(item.title) + finalBadge + '</div>' +
             '<div class="prog-meta">' +
               deadlineBadge +
               '<span>📅 ' + esc(item.airDate) + ' ' + esc(item.airTime) + '</span>' +
@@ -1884,6 +1942,7 @@
     google.script.run
       .withSuccessHandler(function(res) {
         currentProgramsCache = res;
+        rebuildProgramTotalEpsMap();
         renderProgramList();
       })
       .withFailureHandler(function(err) { showToast("⚠️ " + err.message); })
@@ -1975,7 +2034,12 @@
   function initEditorMasterData(force) {
     if (castMasterCache && !force) { populateEditorDropdowns(); return; }
     google.script.run
-      .withSuccessHandler(function(res) { castMasterCache = res; populateEditorDropdowns(); })
+      .withSuccessHandler(function(res) {
+        castMasterCache = res;
+        rebuildProgramTotalEpsMap();
+        populateEditorDropdowns();
+        if (document.getElementById("tab-home").classList.contains("active")) renderHome();
+      })
       .withFailureHandler(function(err) { showToast("⚠️ マスター読込エラー: " + err.message); })
       .apiGetCastMasterOptions();
   }

@@ -2167,7 +2167,16 @@
       document.getElementById("pnew-status").value = "放送開始前";
       setComboValue("pnew-station", d.station);
       setComboValue("pnew-service", d.service);
-      document.getElementById("pnew-day").value = d.airDay;
+      var pnewDaySel = document.getElementById("pnew-day");
+      var pnewDayVal = String(d.airDay || "").trim();
+      if (pnewDayVal && !Array.prototype.some.call(pnewDaySel.options, function(o) { return o.value === pnewDayVal; })) {
+        var optNew = document.createElement("option");
+        optNew.value = pnewDayVal;
+        optNew.textContent = pnewDayVal;
+        pnewDaySel.appendChild(optNew);
+      }
+      pnewDaySel.value = pnewDayVal;
+      if (typeof window.syncWeekdayChips_ === "function") window.syncWeekdayChips_();
       setComboValue("pnew-time", d.airTime);
       document.getElementById("pnew-eps").value = d.episodes;
       setComboValue("pnew-sched", d.scheduleType || "毎週");
@@ -2271,7 +2280,16 @@
       document.getElementById("pedit-status").value = d.status;
       setComboValue("pedit-station", d.station);
       setComboValue("pedit-service", d.service);
-      document.getElementById("pedit-day").value = d.airDay;
+      var daySel = document.getElementById("pedit-day");
+      var dayVal = String(d.airDay || "").trim();
+      if (dayVal && !Array.prototype.some.call(daySel.options, function(o) { return o.value === dayVal; })) {
+        var opt = document.createElement("option");
+        opt.value = dayVal;
+        opt.textContent = dayVal;
+        daySel.appendChild(opt);
+      }
+      daySel.value = dayVal;
+      if (typeof window.syncWeekdayChips_ === "function") window.syncWeekdayChips_();
       setComboValue("pedit-time", d.airTime);
       document.getElementById("pedit-first").value = d.firstAirDate;
       document.getElementById("pedit-eps").value = d.episodes;
@@ -3730,6 +3748,13 @@
       });
     }
 
+    window.syncWeekdayChips_ = function() {
+      SELECT_IDS.forEach(function(id) {
+        var sel = document.getElementById(id);
+        if (sel) syncChipsFromSelect(sel);
+      });
+    };
+
     SELECT_IDS.forEach(function(id) {
       var sel = document.getElementById(id);
       if (!sel || document.getElementById(id + "-chips")) return;
@@ -3758,16 +3783,9 @@
         var origFn = window[fnName];
         window[fnName] = function() {
           var res = origFn.apply(this, arguments);
-          SELECT_IDS.forEach(function(id) {
-            var sel = document.getElementById(id);
-            if (sel) syncChipsFromSelect(sel);
-          });
-          setTimeout(function() {
-            SELECT_IDS.forEach(function(id) {
-              var sel = document.getElementById(id);
-              if (sel) syncChipsFromSelect(sel);
-            });
-          }, 600);
+          if (typeof window.syncWeekdayChips_ === "function") {
+            window.syncWeekdayChips_();
+          }
           return res;
         };
       }

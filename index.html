@@ -3598,6 +3598,8 @@
         renderHome();
         currentProgramsCache = null;
         clearProfileCache();
+        castMasterCache = null;
+        initEditorMasterData(true);
         showToast("✅ 評価待ちから除外しました");
       })
       .withFailureHandler(function(err) {
@@ -3653,6 +3655,8 @@
         renderHome();
         currentProgramsCache = null;
         clearProfileCache();
+        castMasterCache = null;
+        initEditorMasterData(true);
         showToast("✅ " + (updated.message || "すべて一掃しました"));
       })
       .withFailureHandler(function(err) {
